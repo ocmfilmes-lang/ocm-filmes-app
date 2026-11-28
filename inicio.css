@@ -169,3 +169,14 @@
 .tabbar[hidden] { display:none; }
 .i3 .thumb img.contem { object-fit:contain; background:#f4ecdd; padding:10%; }
 .i3 .area-menu button:not(.on) svg { visibility:hidden; }
+/* vídeo nas miniaturas: fica por cima da foto e só aparece enquanto toca */
+.vcapa { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:inherit; opacity:0; transition:opacity .35s; pointer-events:none; }
+.vcapa.on { opacity:1; }
+.i3 .thumb, .kcard .kth, .i3 .sh-capa { position:relative; }
+/* rolagem presa no CSS: a faixa de vídeos do destaque segue o texto e a paralaxe segue a página sem esperar o JS */
+.sd .i3 .hero { timeline-scope:--i3x; }
+.sd .i3 .trilho-d { scroll-timeline:--i3x x; }
+.sd .i3 .faixa { animation:i3-faixa linear both; animation-duration:auto; animation-timeline:--i3x; }
+@keyframes i3-faixa { from { transform:translate3d(0,0,0); } to { transform:translate3d(calc((1 - var(--n,1)) * 100%),0,0); } }
+.sd .i3 .palco { animation:i3-paralaxe linear both; animation-duration:auto; animation-timeline:scroll(root block); animation-range:0px 1000px; }
+@keyframes i3-paralaxe { from { translate:0 0; } to { translate:0 400px; } }

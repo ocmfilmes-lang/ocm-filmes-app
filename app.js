@@ -269,7 +269,7 @@ function saiu(n, id) {
   atualizarTela();
 }
 // não redesenha com a busca de conversas em uso (fecharia o teclado no meio da digitação)
-function atualizarTela() { if (!sheet.open && !drag && document.activeElement?.id !== 'waBusca') render(); }
+function atualizarTela() { if (!sheet.open && !drag && document.activeElement?.id !== 'waBusca') render('leve'); }
 
 async function iniciarSessao() {
   boasVindas(); // a abertura cobre o carregamento (antes vinha depois e o app piscava antes do "OCM")
@@ -323,7 +323,7 @@ function criarCard(q, colunaId, titulo, extra = {}) {
 const sheet = $('#sheet');
 const sheetForm = $('#sheetForm');
 let aoFecharSheet = null;
-sheet.addEventListener('close', () => { if (sheet.open) return; const f = aoFecharSheet; aoFecharSheet = null; f?.(); });
+sheet.addEventListener('close', () => { if (sheet.open) return; soltarVcapas(sheetForm); const f = aoFecharSheet; aoFecharSheet = null; f?.(); agendarVcapas(); });
 
 const opts = (o) => (typeof o === 'function' ? o() : o).map((x) => (typeof x === 'string' ? { value: x, label: x } : x));
 function fieldHTML(f, v) {
@@ -353,6 +353,7 @@ function readForm(form, fields) {
   return d;
 }
 function openForm({ title, fields, values = {}, onSave, onDelete, deleteLabel = 'Excluir' }) {
+  soltarVcapas(sheetForm);
   sheetForm.innerHTML = `
     <div class="sheet-head"><button type="button" class="link" data-act="cancel">Cancelar</button><h2>${esc(title)}</h2><button type="submit" class="link strong">Salvar</button></div>
     <div class="sheet-body">${fields.map((f) => fieldHTML(f, values[f.name])).join('')}
@@ -375,6 +376,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, deleteLabel = 
   sheet.showModal();
 }
 function openChooser(title, itens) {
+  soltarVcapas(sheetForm);
   sheetForm.innerHTML = `<div class="sheet-head"><button type="button" class="link" data-act="cancel">Fechar</button><h2>${esc(title)}</h2><span></span></div>
     <div class="sheet-body"><div class="choose">${itens.map((it, i) => `<button type="button" class="btn${it.danger ? ' danger' : ''}" data-i="${i}">${it.cor ? `<span class="sq" style="background:${it.cor}"></span>` : ''}${esc(it.label)}</button>`).join('')}</div></div>`;
   sheetForm.onclick = (e) => {
@@ -421,6 +423,7 @@ function openCard(id) {
     { cheio: !!c.checklist?.length, html: `<div class="field"><span>Checklist</span><div id="ck">${checklistHTML(c)}</div></div>` },
   ];
 
+  soltarVcapas(sheetForm);
   sheetForm.innerHTML = `
     <div class="sheet-head">
       <span class="chipc" style="--c:${q.cor}">${esc(q.nome)}<span id="numOrc">${c.numero ? ` · nº ${esc(c.numero)}` : ''}</span></span>
@@ -547,10 +550,11 @@ function openCard(id) {
     }
   };
   sheetForm.onsubmit = (e) => e.preventDefault();
-  aoFecharSheet = render;
+  aoFecharSheet = () => render('leve');
   sheet.showModal();
   autosize();
   capasPos();
+  agendarVcapas(0);
   carregarComentarios(c);
   if (isOrc) $('#itensTotal', sheetForm).textContent = `Total: ${money(orcTotal(c))}`;
   $('.sheet-body', sheetForm).scrollTop = 0;
@@ -774,6 +778,9 @@ function resumoMes(ym) {
    ========================================================= */
 const CAPTURA = new URLSearchParams(location.search).has('captura');
 if (CAPTURA) document.documentElement.classList.add('captura');
+// rolagem presa no CSS (Safari 26+, Chrome): a faixa de vídeos e a paralaxe andam junto com o dedo, sem esperar o JS
+let SD = !CAPTURA && !!window.CSS?.supports?.('animation-timeline', '--x') && CSS.supports('timeline-scope', '--x') && CSS.supports('animation-range', '0px 1000px') && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (SD) document.documentElement.classList.add('sd');
 const I3IC = {
   link: '<svg viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg>',
   ok: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -785,7 +792,7 @@ const I3 = {
   el: null, hero: null, palco: null, faixa: null, trilho: null, pontosEl: null, borda: null, amb: null, pill: null, menu: null, ini: null,
   slides: [], key: null, videos: [], pontos: [], fills: [], dados: null,
   atual: 0, decorrido: 0, ultimo: 0, segurando: false, indo: false, noAr: true, tempoIndo: 0, suf: null,
-  ativo: false, raf: 0, pedido: false,
+  ativo: false, raf: 0, pedido: false, assenta: 0, aVal: '', tfVal: null,
 };
 
 /* ---------- textos e nomes ---------- */
@@ -841,7 +848,7 @@ const midiaDe = (k, larga) => {
   if (!k) return { mp4: '', jpg: '' };
   return larga ? { mp4: k.mp4_h || '', jpg: k.jpg_h || k.jpg || '' } : { mp4: k.mp4 || k.mp4_h || '', jpg: k.jpg || k.jpg_h || '' };
 };
-const capaImg = (c) => { const k = capaDe(c); const p = k && (k.jpg_h || k.jpg); return p ? { p, logo: !!k.logo } : null; };
+const capaImg = (c) => { const k = capaDe(c); const p = k && (k.jpg_h || k.jpg); return p ? { p, logo: !!k.logo, v: k.logo ? '' : (k.mp4_h || k.mp4 || '') } : null; };
 
 async function resolverCapas(paths) {
   const agora = Date.now();
@@ -879,7 +886,69 @@ async function resolverCapas(paths) {
   await Promise.all(esperar);
 }
 const preencherImgs = () => $$('#view img[data-capa], #sheet img[data-capa]').forEach((im) => { const u = capaUrls.get(im.dataset.capa); if (u && im.getAttribute('src') !== u) im.src = u; });
-const imgTag = (im) => `<img${im.logo ? ' class="contem"' : ''} alt="" data-capa="${esc(im.p)}"${capaUrls.has(im.p) ? ` src="${esc(capaUrls.get(im.p))}"` : ''}>`;
+const imgTag = (im, video = true) => `<img${im.logo ? ' class="contem"' : ''} alt="" decoding="async" data-capa="${esc(im.p)}"${capaUrls.has(im.p) ? ` src="${esc(capaUrls.get(im.p))}"` : ''}>${video && im.v && VCAPA_OK ? `<video class="vcapa" data-vcapa="${esc(im.v)}" muted playsinline loop preload="none" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>` : ''}`;
+
+/* ---------- vídeo nas miniaturas: só toca o que está na tela (até 4 no celular, 8 no Mac) e só depois que a rolagem para ---------- */
+const VCAPA_OK = !CAPTURA && !matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData && 'IntersectionObserver' in window;
+const vcapaMax = () => (innerWidth >= 900 ? 8 : 4);
+let vcapaT = 0;
+const vcapaIO = VCAPA_OK ? new IntersectionObserver((ens) => {
+  ens.forEach((en) => {
+    const v = en.target;
+    if (!v.isConnected) { vcapaIO.unobserve(v); v._obs = false; }
+    v._vis = en.isIntersecting && en.intersectionRatio >= .5;
+    if (!en.isIntersecting) desligarVcapa(v);
+  });
+  agendarVcapas();
+}, { threshold: [0, .5] }) : null;
+function agendarVcapas(ms = 220) { if (!vcapaIO) return; clearTimeout(vcapaT); vcapaT = setTimeout(regerVcapas, ms); }
+function regerVcapas() {
+  vcapaT = 0;
+  if (!vcapaIO) return;
+  const todos = $$('video.vcapa');
+  todos.forEach((v) => { if (!v._obs) { v._obs = true; vcapaIO.observe(v); } });
+  if (document.hidden) { todos.forEach(desligarVcapa); return; }
+  const ficha = sheet.open;  // com a ficha aberta, só toca o que está nela
+  const quer = todos.filter((v) => v._vis && !v._erro && (!ficha || sheet.contains(v)))
+    .sort((a, b) => (b._toca ? 1 : 0) - (a._toca ? 1 : 0)).slice(0, vcapaMax());
+  todos.forEach((v) => { if (!quer.includes(v)) desligarVcapa(v); });
+  quer.forEach(ligarVcapa);
+}
+function ligarVcapa(v) {
+  const p = v.dataset.vcapa, u = capaUrls.get(p);
+  if (!u) {  // baixa uma vez e fica guardado no aparelho
+    if (!v._baixando) { v._baixando = true; resolverCapas([p]).catch(() => {}).finally(() => { v._baixando = false; if (capaUrls.has(p)) agendarVcapas(60); else v._erro = true; }); }
+    return;
+  }
+  clearTimeout(v._solta); v._toca = true;
+  if (!v._ev) {
+    v._ev = true; v.muted = true; v.defaultMuted = true;
+    v.addEventListener('playing', () => { if (v._toca) v.classList.add('on'); });
+    v.addEventListener('error', () => { if (!v.getAttribute('src')) return; v._erro = true; desligarVcapa(v); });
+  }
+  if (v.dataset.cur !== u) { v.dataset.cur = u; v.src = u; }
+  if (v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+}
+function desligarVcapa(v) {
+  if (!v._toca) return;
+  v._toca = false; v.classList.remove('on'); v.pause();
+  clearTimeout(v._solta);
+  v._solta = setTimeout(() => { if (!v._toca && v.dataset.cur) { delete v.dataset.cur; v.removeAttribute('src'); v.load(); } }, 500);  // depois de esmaecer, solta da memória
+}
+function soltarVcapas(el) {
+  if (!vcapaIO || !el) return;
+  const vs = el.matches?.('video.vcapa') ? [el] : el.querySelectorAll('video.vcapa');
+  vs.forEach((v) => {
+    vcapaIO.unobserve(v); v._obs = false; v._toca = false; clearTimeout(v._solta);
+    if (v.dataset.cur) { v.pause(); delete v.dataset.cur; v.removeAttribute('src'); v.load(); }
+  });
+}
+addEventListener('scroll', () => { if (vcapaT) agendarVcapas(); }, { capture: true, passive: true });  // rolando qualquer coisa: espera parar
+document.addEventListener('visibilitychange', () => agendarVcapas(document.hidden ? 0 : 300));
+addEventListener('resize', () => agendarVcapas());
+// iPhone no modo economia: o 1º toque destrava os vídeos que estão na tela
+const destravarVcapas = () => { if (!vcapaIO) return; $$('video.vcapa').forEach((v) => { if (v._toca && v.paused) { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }); };
+addEventListener('touchend', destravarVcapas, { passive: true }); addEventListener('click', destravarVcapas);
 
 /* ---------- dados da página (cada cartão aparece uma vez; vale a primeira seção) ---------- */
 function dadosInicio() {
@@ -1069,8 +1138,10 @@ function montarHero(lista) {
   I3.videos.forEach((v) => { v.muted = true; });
   I3.atual = 0; I3.decorrido = 0; I3.indo = false;
   I3.trilho.scrollLeft = 0; I3.faixa.style.transform = '';
+  I3.faixa.style.setProperty('--n', lista.length);
   I3.suf = null;
   if (CAPTURA && I3.fills[0]) I3.fills[0].style.transform = 'scaleX(.4)';
+  setTimeout(conferirSD, 600);
 }
 const durDe = (i) => {
   const v = I3.videos[i];
@@ -1079,22 +1150,41 @@ const durDe = (i) => {
 };
 function ativar(i) {
   if (i === I3.atual) return;
-  I3.videos[I3.atual].pause();
+  const velho = I3.videos[I3.atual], v = I3.videos[i];
+  velho.pause();
+  try { velho.currentTime = 0; } catch (e) { /* sem metadados ainda */ }  // volta o que saiu (já fora da tela); o que entra já está no começo
   I3.fills[I3.atual].style.transform = 'scaleX(0)';
   I3.pontos[I3.atual].classList.remove('on');
   I3.atual = i; I3.decorrido = 0; I3.indo = false;
   I3.pontos[i].classList.add('on');
-  try { I3.videos[i].currentTime = 0; } catch (e) { /* sem metadados ainda */ }
-  if (I3.noAr) tocar(I3.videos[i]);
+  if (v.currentTime > .05) { try { v.currentTime = 0; } catch (e) { /* sem metadados ainda */ } }
+  if (I3.noAr) tocar(v);
   I3.amb.style.opacity = 0;
   setTimeout(() => { ambiente(); I3.amb.style.opacity = ''; }, 320);
 }
-function seguir() {  // os vídeos acompanham o arrasto do texto
+function seguir() {  // os vídeos acompanham o arrasto do texto; o destaque só troca quando a rolagem assenta
   if (!I3.ativo || !I3.videos.length) return;
-  const x = I3.trilho.scrollLeft, w = I3.trilho.clientWidth;
-  I3.faixa.style.transform = `translate3d(${-x}px,0,0)`;
-  const i = Math.round(x / w);
-  if (i >= 0 && i < I3.videos.length) ativar(i);
+  if (!SD) I3.faixa.style.transform = `translate3d(${-I3.trilho.scrollLeft}px,0,0)`;
+  if (!('onscrollend' in window)) { clearTimeout(I3.assenta); I3.assenta = setTimeout(assentou, 140); }
+}
+function conferirSD() {  // a faixa tem que estar presa à rolagem do texto: confere a cada parada; se não estiver, volta para o JS
+  if (!SD || !I3.ativo || I3.videos.length < 2 || I3.hero.hidden) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {  // mede depois que o navegador atualizou a animação
+    const x = I3.trilho.scrollLeft;
+    if (!SD || !I3.ativo || I3.hero.hidden || I3.segurando || x < 4) return;  // no começo a faixa fica no lugar de qualquer jeito
+    const m = new DOMMatrixReadOnly(getComputedStyle(I3.faixa).transform);
+    if (Math.abs(m.m41 + x) <= 4) return;
+    SD = false; document.documentElement.classList.remove('sd');
+    I3.faixa.style.transform = `translate3d(${-I3.trilho.scrollLeft}px,0,0)`; rolar();
+  }));
+}
+function assentou() {
+  clearTimeout(I3.assenta);
+  if (!I3.ativo || !I3.videos.length || I3.segurando) return;
+  const w = I3.trilho.clientWidth || 1, x = I3.trilho.scrollLeft, i = Math.min(I3.videos.length - 1, Math.max(0, Math.round(x / w)));
+  if (Math.abs(x - i * w) > w * .02) { I3.assenta = setTimeout(assentou, 150); return; }  // ainda andando
+  conferirSD();
+  if (i !== I3.atual) ativar(i); else if (I3.noAr && I3.videos[i].paused) tocar(I3.videos[i]);
 }
 function avancar() {
   if (I3.videos.length < 2) {  // um destaque só: recomeça a contagem e o vídeo
@@ -1106,7 +1196,7 @@ function avancar() {
   const prox = (I3.atual + 1) % I3.videos.length;
   if (prox === 0) {  // do último para o primeiro: apaga, pula, acende
     I3.hero.classList.add('troca');
-    setTimeout(() => { I3.trilho.scrollLeft = 0; seguir(); I3.hero.classList.remove('troca'); }, 360);
+    setTimeout(() => { I3.trilho.scrollLeft = 0; if (!SD) I3.faixa.style.transform = ''; ativar(0); I3.hero.classList.remove('troca'); }, 360);
   } else I3.trilho.scrollTo({ left: prox * I3.trilho.clientWidth, behavior: 'smooth' });
 }
 function relogio(t) {
@@ -1127,8 +1217,10 @@ function rolar() {
   if (!I3.ativo) return;
   const y = scrollY, H = I3.hero.offsetHeight;
   if (I3.hero.hidden) { I3.borda.classList.add('on'); return; }  // sem destaque a borda fica sempre
-  I3.palco.style.transform = y < 0 ? `scale(${(1 - y / H).toFixed(4)})` : `translate3d(0,${(y * .4).toFixed(1)}px,0)`;
-  I3.hero.style.setProperty('--a', Math.max(0, 1 - Math.max(0, y) / (H * .7)).toFixed(3));
+  const tf = y < 0 ? `scale(${(1 - y / H).toFixed(4)})` : SD ? '' : `translate3d(0,${(y * .4).toFixed(1)}px,0)`;
+  if (I3.tfVal !== tf) { I3.tfVal = tf; I3.palco.style.transform = tf; }  // só mexe no estilo quando muda
+  const a = Math.max(0, 1 - Math.max(0, y) / (H * .7)).toFixed(3);
+  if (I3.aVal !== a) { I3.aVal = a; I3.hero.style.setProperty('--a', a); }
   I3.borda.classList.toggle('on', y > H - 110);
 }
 function entrarI3() {
@@ -1261,8 +1353,9 @@ function montarTopoI3() {
 
   // encostar o dedo segura o destaque (vídeo e contagem); soltar continua
   const segura = () => { I3.segurando = true; I3.videos[I3.atual]?.pause(); };
-  const solta = () => { if (!I3.segurando) return; I3.segurando = false; I3.indo = false; if (I3.noAr) tocar(I3.videos[I3.atual]); };
+  const solta = () => { if (!I3.segurando) return; I3.segurando = false; I3.indo = false; clearTimeout(I3.assenta); I3.assenta = setTimeout(assentou, 60); };
   I3.trilho.addEventListener('scroll', seguir, { passive: true });
+  I3.trilho.addEventListener('scrollend', assentou);
   I3.trilho.addEventListener('touchstart', segura, { passive: true });
   I3.trilho.addEventListener('touchend', solta); I3.trilho.addEventListener('touchcancel', solta);
   I3.trilho.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') segura(); });
@@ -1335,7 +1428,7 @@ function viewQuadros() {
     return `<div class="c toque" data-open-card="${c.id}"><div class="img${im ? '' : ' sem'}">${im ? imgTag(im) : `<small>${esc(r.who)}</small>`}</div><b>${esc(r.titulo)}</b><span>${esc(sub)}</span></div>`;
   }).join('');
   return `<div class="i3 pg luz">
-    ${luz ? `<div class="ambiente">${imgTag(luz)}</div>` : ''}
+    ${luz ? `<div class="ambiente">${imgTag(luz, false)}</div>` : ''}
     <header class="th"><h1>Quadros</h1><p>${n} ${n === 1 ? 'cartão aberto' : 'cartões abertos'} · ${nq} ${nq === 1 ? 'quadro' : 'quadros'}</p></header>
     <div class="fl">${areaPillHTML()}</div>
     ${blocos.map(({ q, cs }) => `<section class="sec"><a class="sec-h toque" href="#quadro/${q.id}">${esc(q.nome)} ${I3IC.chev}</a>${cs.length ? `<div class="trilho">${trilho(cs)}</div>` : '<div class="vazio-q">Nenhum cartão aberto</div>'}</section>`).join('')}
@@ -1623,7 +1716,7 @@ function imprimirOrcamento(c) {
    ========================================================= */
 let drag = null;
 let ultimoDrop = 0;
-document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
+function bloqueiaToque(e) { if (drag) e.preventDefault(); }  // só no quadro (ligado no render): o resto da tela rola sem esperar o JS
 
 function onCardPointerDown(e) {
   const el = e.target.closest('.kcard');
@@ -1652,6 +1745,7 @@ function iniciarDrag(el, x, y) {
   const r = el.getBoundingClientRect();
   const ghost = el.cloneNode(true);
   ghost.classList.add('ghost');
+  ghost.querySelectorAll('video').forEach((v) => v.remove());  // o fantasma leva só a foto
   Object.assign(ghost.style, { width: r.width + 'px', left: '0px', top: '0px' });
   document.body.appendChild(ghost);
   const ph = document.createElement('div');
@@ -1729,8 +1823,11 @@ async function carregarMac() {
 function macChegou(row) {
   if (!row) return;
   const mudou = JSON.stringify(row.estado) !== JSON.stringify(macEstado) || macOnline() !== (Date.now() - new Date(row.visto_em) < 3 * 60e3);
+  const r = rota().r, antes = r === 'inicio' ? JSON.stringify(macStatus()) : '';
   macEstado = row.estado; macVisto = row.visto_em;
-  if (mudou && ['inicio', 'mac'].includes(rota().r)) atualizarTela();
+  if (!mudou || !['inicio', 'mac'].includes(r)) return;
+  if (r === 'inicio' && JSON.stringify(macStatus()) === antes) return;  // no Início só aparece o resumo do Mac: se ele não mudou, nem redesenha
+  atualizarTela();
 }
 function aprovChegou(row, apagou) {
   aprovs = aprovs.filter((a) => a.id !== row.id);
@@ -1910,7 +2007,27 @@ function rota() {
   return ['inicio', 'quadros', 'quadro', 'financeiro', 'ajustes', 'mac', 'conversas'].includes(r) ? { r, arg } : { r: 'inicio' };
 }
 
-function render() {
+// redesenho leve (dado que chegou sozinho, ficha fechada): troca só o que mudou e mantém a rolagem das fileiras, as fotos e os vídeos
+const DIFF_ROTAS = new Set(['inicio', 'quadros', 'quadro']);
+function trocar(vivo, novo) { if (vivo.nodeType === 1) soltarVcapas(vivo); vivo.replaceWith(document.importNode(novo, true)); }
+function remendar(vivo, antes, novo, fundo) {
+  const vs = vivo.childNodes, as = antes.childNodes, ns = novo.childNodes;
+  if (vs.length !== as.length) return false;  // mexeram por fora: quem chamou troca inteiro
+  if (as.length !== ns.length) { soltarVcapas(vivo); vivo.replaceChildren(...[...ns].map((n) => document.importNode(n, true))); return true; }  // fica o elemento (e a rolagem dele)
+  for (let i = 0; i < ns.length; i++) {
+    const a = as[i], n = ns[i], v = vs[i];
+    if (a.isEqualNode(n)) continue;
+    if (v.nodeName !== a.nodeName || a.nodeName !== n.nodeName) { trocar(v, n); continue; }
+    if (n.nodeType === 3 || n.nodeType === 8) { if (v.nodeValue !== n.nodeValue) v.nodeValue = n.nodeValue; continue; }
+    if (n.nodeType !== 1 || fundo <= 0 || n.nodeName === 'VIDEO') { trocar(v, n); continue; }
+    for (const { name, value } of n.attributes) if (a.getAttribute(name) !== value && v.getAttribute(name) !== value) v.setAttribute(name, value);
+    for (const { name } of a.attributes) if (!n.hasAttribute(name)) v.removeAttribute(name);
+    if (!remendar(v, a, n, fundo - 1)) trocar(v, n);
+  }
+  return true;
+}
+
+function render(modo) {
   if (drag) return;
   const { r, arg } = rota();
   const main = $('#view');
@@ -1918,17 +2035,18 @@ function render() {
   if (!sessao || !carregado) {
     main.className = '';
     main.dataset.rota = '';
+    soltarVcapas(main); main._html = main._antes = null;
     main.innerHTML = !sessao ? viewLogin() : estadoP('Carregando seus quadros…');
     document.body.classList.remove('inicio');
     sairI3(); I3.el.hidden = true;
-    $('#topbar').hidden = true; $('#topbar').innerHTML = ''; $('#tabbar').hidden = true;
+    $('#topbar').hidden = true; $('#topbar').innerHTML = ''; $('#topbar')._html = ''; $('#tabbar').hidden = true;
     $('#fab').hidden = true;
     return;
   }
   if (r === 'ajustes' && !equipe) carregarEquipe();
   if (r !== 'conversas') wa = null;
   const q = r === 'quadro' ? quadro(arg) : null;
-  const scrollBoard = $('#board')?.scrollLeft || 0;
+  const boardAntes = $('#board'), scrollBoard = boardAntes?.scrollLeft || 0;
   const mesmaTela = main.dataset.rota === location.hash;
   const inicio = r === 'inicio';
 
@@ -1938,19 +2056,33 @@ function render() {
   $('#topbar').hidden = inicio;
   $('#tabbar').hidden = false;
 
-  main.className = q && (ui.modo[q.id] || 'quadro') ? 'board-mode' : '';
+  const cls = q && (ui.modo[q.id] || 'quadro') ? 'board-mode' : '';
+  if (main.className !== cls) main.className = cls;
   main.style.setProperty('--b', q?.cor || 'transparent');
-  main.innerHTML = { inicio: viewInicio, quadros: viewQuadros, quadro: () => viewQuadro(arg), financeiro: viewFinanceiro, ajustes: viewAjustes, mac: viewMac, conversas: viewConversas }[r]();
+  const html = { inicio: viewInicio, quadros: viewQuadros, quadro: () => viewQuadro(arg), financeiro: viewFinanceiro, ajustes: viewAjustes, mac: viewMac, conversas: viewConversas }[r]();
+  const leve = modo === 'leve' && mesmaTela;
+  if (!(leve && main._html === html)) {  // nada mudou: não mexe em nada
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    if (!(leve && DIFF_ROTAS.has(r) && main._antes && remendar(main, main._antes, t.content, 10))) {
+      soltarVcapas(main);
+      main.replaceChildren(document.importNode(t.content, true));
+    }
+    main._antes = t.content; main._html = html;
+  }
   main.dataset.rota = location.hash;
-  if (mesmaTela && $('#board')) $('#board').scrollLeft = scrollBoard;
+  const board = $('#board');
+  if (mesmaTela && board && board !== boardAntes) board.scrollLeft = scrollBoard;
 
   // topo (outras telas): barra transparente que ganha fundo ao rolar, voltar de vidro à esquerda e o mesmo avatar do Início à direita
   if (!inicio) {
     const titulo = { quadros: 'Quadros', financeiro: 'Financeiro', mac: 'Mac', ajustes: 'Ajustes', conversas: 'Conversas' }[r] || q?.nome || 'Quadro';
     const voltar = r === 'conversas' ? '#ajustes' : r === 'quadro' ? '#quadros' : '';
-    $('#topbar').innerHTML = `<div class="i3"><div class="borda"><span>${esc(titulo)}</span></div>
+    const s = `<div class="i3"><div class="borda"><span>${esc(titulo)}</span></div>
       ${voltar ? `<a class="voltar vidro toque" href="${voltar}" aria-label="Voltar">${T3IC.voltar}</a>` : ''}
       <button type="button" class="avatar toque" data-i3="avatar" aria-label="Conta"><span>${esc(iniciais(nomeUsuario()) || 'LA')}</span><span class="sync"></span></button></div>`;
+    const tb = $('#topbar');
+    if (tb._html !== s) { tb.innerHTML = s; tb._html = s; }
     marcarSync(syncEstado);
     topoPos();
   }
@@ -1960,8 +2092,10 @@ function render() {
 
   $('#fab').hidden = r === 'inicio' || r === 'quadros' || r === 'mac' || r === 'conversas';
   $('#board')?.addEventListener('pointerdown', onCardPointerDown);
+  $('#board')?.addEventListener('touchmove', bloqueiaToque, { passive: false });
 
   if (inicio) { inicioPos(I3.dados); entrarI3(); } else { sairI3(); capasPos(); }
+  agendarVcapas(120);
 }
 
 // a barra do topo (outras telas) só ganha fundo depois de rolar; o quadro aberto não tem título grande, então o nome fica sempre visível
@@ -2120,7 +2254,7 @@ function traduzErro(e) {
 window.addEventListener('hashchange', () => { $('#view').scrollTop = 0; scrollTo(0, 0); render(); });
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || !ws || sheet.open || drag || temPendente()) return;
-  try { await carregarTudo(); render(); } catch { /* sem conexão: fica com o que já tem */ }
+  try { await carregarTudo(); render('leve'); } catch { /* sem conexão: fica com o que já tem */ }
 });
 window.addEventListener('online', () => save());
 
