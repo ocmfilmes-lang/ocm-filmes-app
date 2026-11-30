@@ -1,6 +1,6 @@
 // OCM Filmes — quadros estilo Trello / ClickUp / Monday, com dados na nuvem (Supabase)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { abertura } from './abertura.js?v=24';
+import { abertura } from './abertura.js?v=25';
 
 /* =========================================================
    Utilidades
@@ -1977,10 +1977,7 @@ function boasVindas() {
   try { if (sessionStorage.getItem('ocm-oi')) return; sessionStorage.setItem('ocm-oi', '1'); } catch { /* sem storage: mostra mesmo assim */ }
   const q = new URLSearchParams(location.search);
   if (q.has('semabertura') || CAPTURA) return;
-  // com a capa do destaque guardada no cache, ela aparece dentro das letras; sem ela (ou demorando), a abertura lisa de sempre
-  let desistiu = false;
-  const limite = new Promise((ok) => setTimeout(() => { desistiu = true; ok(null); }, 200));
-  Promise.race([capaAbertura(), limite]).catch(() => null).then((capa) => abertura(capa && !desistiu ? { capa } : {}));
+  abertura(); // a moeda do OCM num gesto só, vídeo de 4 s (a versão com a capa dentro das letras está em guardado/abertura-ocm-branco/)
 }
 async function capaAbertura() {
   if (!window.caches) return null;
