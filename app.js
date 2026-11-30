@@ -115,6 +115,9 @@ const NUMEROS = new Set(['desconto', 'valor', 'ordem', 'posicao']);
 const estavel = (v) => (Array.isArray(v) ? `[${v.map(estavel).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + estavel(v[k])).join(',')}}` : JSON.stringify(v ?? null));
 
 let sessao = null;      // login atual
+// com login guardado no aparelho, a tela de entrar só aparece se o Supabase disser que a sessão acabou
+// (antes ela piscava enquanto ele conferia a sessão guardada, às vezes renovando pela internet)
+let sessaoConhecida = (() => { try { return !localStorage.getItem(`sb-${new URL(SUPA_URL).hostname.split('.')[0]}-auth-token`); } catch { return true; } })();
 let ws = null;          // workspace (OCM Filmes)
 let carregado = false;
 let db = { clientes: [], quadros: [], cards: [], lancamentos: [] };
@@ -2033,7 +2036,7 @@ function render(modo) {
     main.className = '';
     main.dataset.rota = '';
     soltarVcapas(main); main._html = main._antes = null;
-    main.innerHTML = !sessao ? viewLogin() : estadoP('Carregando seus quadros…');
+    main.innerHTML = !sessao ? (sessaoConhecida ? viewLogin() : '') : estadoP('Carregando seus quadros…');
     document.body.classList.remove('inicio');
     sairI3(); I3.el.hidden = true;
     $('#topbar').hidden = true; $('#topbar').innerHTML = ''; $('#topbar')._html = ''; $('#tabbar').hidden = true;
@@ -2259,6 +2262,7 @@ montarTopoI3();
 montarTabbar();
 
 sb.auth.onAuthStateChange((evento, s) => {
+  sessaoConhecida = true;
   const antes = sessao?.user.id;
   sessao = s;
   if (evento === 'PASSWORD_RECOVERY') {
@@ -2271,6 +2275,8 @@ sb.auth.onAuthStateChange((evento, s) => {
   if (s.user.id !== antes) { carregado = false; render(); setTimeout(iniciarSessao, 0); }
 });
 render();
+// garantia: se o Supabase demorar demais (sem internet, renovando o login), mostra a tela de entrar como antes
+if (!sessaoConhecida) setTimeout(() => { if (!sessaoConhecida) { sessaoConhecida = true; render(); } }, 6000);
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
   // quando sai versão nova do app, recarrega sozinho uma vez
