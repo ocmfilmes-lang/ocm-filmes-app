@@ -216,6 +216,8 @@ async function carregarTudo() {
   const { data: rs } = await sb.from('resumos').select('*').eq('workspace_id', ws).order('criado_em', { ascending: false }).limit(5);
   resumos = rs || [];
   try { const { data: cp, error: ce } = await sb.from('capas').select('*').eq('workspace_id', ws); capas = ce ? [] : (cp || []); } catch { capas = []; } // fora do snapshot e da sincronização
+  // pasta do projeto gravada pelo OCM Tempo (fluxo oficial); lida à parte para nunca ser apagada ao salvar o card
+  try { const { data: pj } = await sb.from('cards').select('id,projeto').eq('workspace_id', ws).not('projeto', 'is', null); projetos = new Map((pj || []).map((r) => [r.id, r.projeto])); } catch { projetos = new Map(); }
   await carregarTempos();
   await carregarMac().catch(() => {});
   for (const n of ORDEM) snap[n] = new Map(db[n].map((o) => [o.id, assinatura(n, o)]));
@@ -435,6 +437,7 @@ function openCard(id) {
     </div>
     <div class="sheet-body">
       ${capaFicha ? `<div class="sh-capa">${imgTag(capaFicha)}</div>` : ''}
+      ${projetos.get(c.id) ? `<button type="button" class="pilula cheia sh-premiere" data-act="abrir-premiere">Abrir no Premiere</button>` : ''}
       <textarea class="card-title" name="titulo" rows="1" placeholder="Título do cartão">${esc(c.titulo)}</textarea>
       <label class="field status-big" style="--c:${colAtual?.cor}"><span>Status</span>
         <select name="colunaId" aria-label="Status">${q.colunas.map((k) => `<option value="${k.id}"${k.id === c.colunaId ? ' selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>
@@ -528,6 +531,10 @@ function openCard(id) {
       $$('[data-act=area]', sheetForm).forEach((b) => b.classList.toggle('on', b.dataset.v === c.area));
     }
     if (a === 'aprov-copiar') { navigator.clipboard?.writeText(e.target.dataset.link).then(() => { e.target.textContent = '✓ Copiado'; }, () => prompt('Copie o link:', e.target.dataset.link)); }
+    if (a === 'abrir-premiere') {
+      const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Abrindo no Mac…';
+      macCmd('abrir', { caminho: projetos.get(c.id) }).then((r) => { b.textContent = r.status === 'ok' ? '✓ ' + respTxt(r) : respTxt(r); b.disabled = false; setTimeout(() => { b.textContent = 'Abrir no Premiere'; }, 5000); });
+    }
     if (a === 'aprov-premiere') {
       const b = e.target; b.disabled = true; b.textContent = 'Mandando ao Mac…';
       macCmd('marcadores', { card_id: c.id }).then((r) => { b.textContent = r.status === 'ok' ? '✓ ' + respTxt(r) : respTxt(r); b.disabled = false; });
@@ -824,6 +831,7 @@ function rotulo(c) {
 
 /* ---------- capas (tabela public.capas + bucket privado "capas") ---------- */
 let capas = [];
+let projetos = new Map(); // card → pasta do projeto no HD
 const capaUrls = new Map();   // caminho -> endereço usável (blob do cache ou link assinado)
 const capaPend = new Map();   // caminho -> promessa em andamento
 const capaFalhou = new Map(); // caminho -> quando falhou (não insiste por 1 min)
