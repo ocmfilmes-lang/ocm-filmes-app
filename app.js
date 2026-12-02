@@ -439,7 +439,7 @@ function openCard(id) {
     </div>
     <div class="sheet-body">
       ${capaFicha ? `<div class="sh-capa">${imgTag(capaFicha)}</div>` : ''}
-      ${projetos.get(c.id) ? `<button type="button" class="pilula cheia sh-premiere" data-act="abrir-premiere">Abrir no Premiere</button>` : ''}
+      ${pastaDe(c) ? `<button type="button" class="pilula cheia sh-premiere" data-act="abrir-premiere">Abrir no Premiere</button>` : ''}
       <textarea class="card-title" name="titulo" rows="1" placeholder="Título do cartão">${esc(c.titulo)}</textarea>
       <label class="field status-big" style="--c:${colAtual?.cor}"><span>Status</span>
         <select name="colunaId" aria-label="Status">${q.colunas.map((k) => `<option value="${k.id}"${k.id === c.colunaId ? ' selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>
@@ -546,7 +546,7 @@ function openCard(id) {
     if (a === 'aprov-copiar') { navigator.clipboard?.writeText(e.target.dataset.link).then(() => { e.target.textContent = '✓ Copiado'; }, () => prompt('Copie o link:', e.target.dataset.link)); }
     if (a === 'abrir-premiere') {
       const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Abrindo no Mac…';
-      macCmd('abrir', { caminho: projetos.get(c.id) }).then((r) => { b.textContent = r.status === 'ok' ? '✓ ' + respTxt(r) : respTxt(r); b.disabled = false; setTimeout(() => { b.textContent = 'Abrir no Premiere'; }, 5000); });
+      macCmd('abrir', { caminho: pastaDe(c) }).then((r) => { b.textContent = r.status === 'ok' ? '✓ ' + respTxt(r) : respTxt(r); b.disabled = false; setTimeout(() => { b.textContent = 'Abrir no Premiere'; }, 5000); });
     }
     if (a === 'aprov-premiere') {
       const b = e.target; b.disabled = true; b.textContent = 'Mandando ao Mac…';
@@ -863,6 +863,8 @@ function rotulo(c) {
 /* ---------- capas (tabela public.capas + bucket privado "capas") ---------- */
 let capas = [];
 let projetos = new Map(); // card → pasta do projeto no HD
+// pasta do Premiere do card; captação, reunião e tarefa ligadas usam a do projeto de cima
+const pastaDe = (c) => projetos.get(c.id) || (c.paiId ? projetos.get(c.paiId) : '') || '';
 const capaUrls = new Map();   // caminho -> endereço usável (blob do cache ou link assinado)
 const capaPend = new Map();   // caminho -> promessa em andamento
 const capaFalhou = new Map(); // caminho -> quando falhou (não insiste por 1 min)
