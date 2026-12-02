@@ -1,6 +1,7 @@
 // Abertura do OCM Filmes (30/11/2026): a moeda do OCM em 3D (Blender) num gesto só: a câmera sai rente à serrilha
 // do O e recua sem parar até a marca inteira, vista de cima; 4 s a 60 quadros por segundo, sem som.
 // Vídeo em pé ou deitado conforme a tela, baixado inteiro antes do play (nunca engasga no meio).
+// 02/12: começa pelo index.html (capa preta antes da 1ª pintura) e o vídeo fica guardado no cache do app.
 // Toque, clique ou tecla pula. Sem vídeo a tempo (modo economia, erro, rede lenta ou movimento
 // reduzido) mostra a marca final parada e some.
 // A abertura anterior ("OCM" branco, com a capa dentro das letras) está em guardado/abertura-ocm-branco/.
@@ -18,7 +19,7 @@ const ARQ = {
 };
 const SAI_EM = 3.58;  // s do vídeo em que começa a sumir: o sumiço (SOME) acaba junto com o vídeo, em 4,0 s
 const SOME = 420;     // ms do sumiço, avançando de leve para dentro do app
-const ESPERA = 1500;  // ms para o vídeo baixar e começar; depois disso vai a marca parada
+const ESPERA = 2500;  // ms para o vídeo começar (vem do cache do app); depois disso vai a marca parada
 
 export function abertura() {
   if (!document.getElementById('abx-css')) {
@@ -35,7 +36,7 @@ export function abertura() {
   el.append(video);
   document.body.append(el);
 
-  return new Promise((pronto) => {
+  return (window.ocmAbertura = new Promise((pronto) => {
     let saiu = false, saindo = false, comecou = false, parou = false, url = '';
     const timers = [];
     const depois = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -43,18 +44,22 @@ export function abertura() {
     const acabou = () => {
       if (saiu) return;
       saiu = true;
+      document.documentElement.classList.remove('abx-cedo');
       timers.forEach(clearTimeout);
       removeEventListener('keydown', pular, true);
       baixa?.abort();
       video.pause(); video.removeAttribute('src'); video.load(); // solta o vídeo da memória
       if (url) URL.revokeObjectURL(url);
       el.remove();
+      window.ocmAbertura = null;
+      dispatchEvent(new Event('abx-fim'));
       pronto();
     };
     // some em `ms` a partir de onde estiver; `avanca` dá o leve mergulho para dentro do app
     const sumir = (ms, avanca = false) => {
       if (saiu || saindo) return;
       saindo = true;
+      document.documentElement.classList.remove('abx-cedo'); // o app aparece por baixo enquanto a abertura some
       el.style.transition = `opacity ${ms}ms ease-in`;
       if (avanca) video.style.transition = `transform ${ms}ms cubic-bezier(.6,0,.9,.4)`;
       requestAnimationFrame(() => {
@@ -109,5 +114,5 @@ export function abertura() {
       .catch(parada);
     depois(ESPERA, () => { if (!comecou) parada(); });
     depois(ESPERA + 5000, () => sumir(200)); // garantia (aba em segundo plano, vídeo travado)
-  });
+  }));
 }

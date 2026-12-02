@@ -15,6 +15,17 @@
 <link rel="stylesheet" href="inicio.css?v=27">
 <link rel="stylesheet" href="telas.css?v=33">
 <title>OCM Filmes</title>
+<style>html.abx-cedo,html.abx-cedo body{background:#000}html.abx-cedo body>*:not(.abx){visibility:hidden!important}</style>
+<script>
+// abertura: decide antes da primeira pintura e cobre a tela de preto (nada do app aparece antes do vídeo)
+(function(){try{
+  if(/[?&](semabertura|captura)/.test(location.search)||sessionStorage.getItem('ocm-oi'))return;
+  if(!Object.keys(localStorage).some(function(k){return /^sb-.*-auth-token$/.test(k)}))return;
+  sessionStorage.setItem('ocm-oi','1');
+  document.documentElement.classList.add('abx-cedo');
+  setTimeout(function(){document.documentElement.classList.remove('abx-cedo')},10000);
+}catch(e){}})();
+</script>
 </head>
 <body>
 <div class="shell">
@@ -28,6 +39,7 @@
 <button id="fab" class="fab" aria-label="Adicionar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <dialog id="sheet" class="i3"><form method="dialog" id="sheetForm"></form></dialog>
 <div id="print" class="print-area"></div>
-<script src="app.js?v=34" type="module"></script>
+<script type="module">import { abertura } from './abertura.js?v=35'; if (document.documentElement.classList.contains('abx-cedo')) abertura();</script>
+<script src="app.js?v=35" type="module"></script>
 </body>
 </html>

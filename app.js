@@ -1,6 +1,5 @@
 // OCM Filmes — quadros estilo Trello / ClickUp / Monday, com dados na nuvem (Supabase)
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
-import { abertura } from './abertura.js?v=25';
 
 /* =========================================================
    Utilidades
@@ -279,7 +278,6 @@ function saiu(n, id) {
 function atualizarTela() { if (!sheet.open && !drag && document.activeElement?.id !== 'waBusca') render('leve'); }
 
 async function iniciarSessao() {
-  boasVindas(); // a abertura cobre o carregamento (antes vinha depois e o app piscava antes do "OCM")
   try {
     const { data, error } = await sb.rpc('entrar');
     if (error) throw error;
@@ -2017,12 +2015,6 @@ async function carregarComentarios(c) {
 /* =========================================================
    Abertura animada (uma vez por sessão do app)
    ========================================================= */
-function boasVindas() {
-  try { if (sessionStorage.getItem('ocm-oi')) return; sessionStorage.setItem('ocm-oi', '1'); } catch { /* sem storage: mostra mesmo assim */ }
-  const q = new URLSearchParams(location.search);
-  if (q.has('semabertura') || CAPTURA) return;
-  abertura(); // a moeda do OCM num gesto só, vídeo de 4 s (a versão com a capa dentro das letras está em guardado/abertura-ocm-branco/)
-}
 async function capaAbertura() {
   if (!window.caches) return null;
   const g = JSON.parse(lerLS('ocm-capa-abertura', 'null'));
@@ -2323,6 +2315,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   // quando sai versão nova do app, recarrega sozinho uma vez
   const tinhaVersao = !!navigator.serviceWorker.controller;
   let recarregou = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinhaVersao && !recarregou && !sheet.open) { recarregou = true; location.reload(); } });
+  const recarregar = () => { if (tinhaVersao && !recarregou && !sheet.open) { recarregou = true; location.reload(); } };
+  // versão nova no meio da abertura: espera ela acabar para recarregar
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (window.ocmAbertura) addEventListener('abx-fim', recarregar, { once: true }); else recarregar(); });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => r.update()).catch(() => {});
 }
