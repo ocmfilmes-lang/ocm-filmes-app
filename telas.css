@@ -434,6 +434,6 @@ dialog#sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .i3 .ligados { display: flex; flex-direction: column; gap: 6px; }
 .i3 .ligado { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .08); color: #fff; text-align: left; font: inherit; }
 .i3 .ligado em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--t2); }
-.i3 .ligado b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; }
-.i3 .ligado span { font-size: 13px; color: var(--t2); }
+.i3 .ligado b { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; font-size: 15px; font-weight: 500; }
+.i3 .ligado span { font-size: 13px; color: var(--t2); white-space: nowrap; }
 .i3 .ligado.feito b { color: var(--t2); text-decoration: line-through; }

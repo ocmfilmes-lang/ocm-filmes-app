@@ -1,5 +1,5 @@
 // Cache simples: tenta a rede primeiro e usa o cache quando estiver offline.
-const CACHE = 'ocm-v32';
+const CACHE = 'ocm-v33';
 const SHELL = ['./', 'index.html', 'styles.css', 'inicio.css', 'telas.css', 'app.js', 'abertura.js', 'manifest.webmanifest', 'icons/icon-180.png?v=30', 'icons/icon.svg?v=30',
   'abertura/ocm-fim-em-pe.jpg', 'abertura/ocm-fim-deitado.jpg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
