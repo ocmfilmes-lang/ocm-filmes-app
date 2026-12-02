@@ -423,3 +423,17 @@ dialog#sheet::backdrop { background: rgba(0, 0, 0, .5); }
 .i3 .login-box .btn.primary { margin-top: 8px; }
 .i3 .login-msg { min-height: 1em; margin: 12px 2px 4px; text-align: center; font-size: 15px; color: var(--t2); }
 .i3 .login-box .link { display: block; width: 100%; padding: 10px; text-align: center; font-size: 15px; color: var(--t2); }
+
+/* tipos de card (v32): selo no quadro, origem na ficha, itens ligados ao projeto */
+.kcard .kd.tipo { padding: 1px 7px; border-radius: 9px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(255, 255, 255, .14); }
+.kcard .kd.tipo.t-captacao { background: rgba(47, 124, 246, .32); }
+.kcard .kd.tipo.t-reuniao { background: rgba(138, 92, 245, .32); }
+.kcard .kd.tipo.t-alteracao { background: rgba(226, 72, 154, .32); }
+.i3 .sheet-head .sh-origem { font-size: 13px; color: var(--t2); white-space: nowrap; }
+.i3 .seg.tipos button { padding: 0 4px; font-size: 13px; }
+.i3 .ligados { display: flex; flex-direction: column; gap: 6px; }
+.i3 .ligado { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .08); color: #fff; text-align: left; font: inherit; }
+.i3 .ligado em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--t2); }
+.i3 .ligado b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; }
+.i3 .ligado span { font-size: 13px; color: var(--t2); }
+.i3 .ligado.feito b { color: var(--t2); text-decoration: line-through; }

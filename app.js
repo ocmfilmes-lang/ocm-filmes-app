@@ -88,6 +88,7 @@ function novoCard(quadro, colunaId, titulo, extra = {}, ordem = 0) {
     id: uid(), quadroId: quadro.id, colunaId, ordem, titulo,
     descricao: '', area: 'trabalho', clienteId: '', prazo: '', prioridade: '', responsavel: '', link: '',
     checklist: [], hora: '', lembreteMin: '', numero: '', itens: [], desconto: 0, data: '', validade: '', condicoes: '', lancado: false,
+    tipo: semAcento(quadro.nome || '').trim() === 'producao' ? 'projeto' : '', paiId: '', origem: 'manual',
     criadoEm: new Date().toISOString(), ...extra,
   };
 }
@@ -106,11 +107,12 @@ const TABELAS = {
     clienteId: 'cliente_id', prazo: 'prazo', prioridade: 'prioridade', responsavel: 'responsavel', link: 'link',
     checklist: 'checklist', numero: 'numero', itens: 'itens', desconto: 'desconto', data: 'data', validade: 'validade',
     condicoes: 'condicoes', lancado: 'lancado', hora: 'hora', lembreteMin: 'lembrete_min', area: 'area',
+    tipo: 'tipo', paiId: 'pai_id', origem: 'origem',
   },
   lancamentos: { id: 'id', tipo: 'tipo', descricao: 'descricao', valor: 'valor', data: 'data', categoria: 'categoria', clienteId: 'cliente_id', pago: 'pago', cardId: 'card_id', conta: 'conta', origem: 'origem', conferir: 'conferir', waRef: 'wa_ref' },
 };
 const ORDEM = ['clientes', 'quadros', 'cards', 'lancamentos'];
-const ANULAVEIS = new Set(['cliente_id', 'prazo', 'data', 'validade', 'card_id', 'numero', 'hora', 'lembrete_min', 'wa_ref']);
+const ANULAVEIS = new Set(['cliente_id', 'prazo', 'data', 'validade', 'card_id', 'numero', 'hora', 'lembrete_min', 'wa_ref', 'tipo', 'pai_id', 'origem']);
 const NUMEROS = new Set(['desconto', 'valor', 'ordem', 'posicao']);
 const estavel = (v) => (Array.isArray(v) ? `[${v.map(estavel).join(',')}]` : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + estavel(v[k])).join(',')}}` : JSON.stringify(v ?? null));
 
@@ -432,7 +434,7 @@ function openCard(id) {
   sheetForm.innerHTML = `
     <div class="sheet-head">
       <span class="chipc" style="--c:${q.cor}">${esc(q.nome)}<span id="numOrc">${c.numero ? ` · nº ${esc(c.numero)}` : ''}</span></span>
-      <span></span>
+      <span class="sh-origem">${isOrc ? '' : ORIGEM_NOME[origemDe(c)]}</span>
       <button type="button" class="sh-x vidro toque" data-act="close" aria-label="Fechar">${T3IC.x}</button>
     </div>
     <div class="sheet-body">
@@ -443,6 +445,7 @@ function openCard(id) {
         <select name="colunaId" aria-label="Status">${q.colunas.map((k) => `<option value="${k.id}"${k.id === c.colunaId ? ' selected' : ''}>${esc(k.nome)}</option>`).join('')}</select></label>
       ${tempos.get(c.id) >= 60 ? `<p class="tempo-ficha">${duracao(tempos.get(c.id)).replace(/(\d)min/, '$1 min')} registrados</p>` : ''}
       <div class="field"><span>Área</span>${segHTML('data-act="area" data-v', AREAS.slice(1), areaDe(c), ' full')}</div>
+      ${isOrc ? '' : `<div class="field"><span>Tipo</span>${segHTML('data-act="tipo" data-v', TIPOS, c.tipo || '', ' full tipos')}</div><div id="tipoBloco">${tipoBlocoHTML(c)}</div>`}
       <div class="grid3">
         ${fieldHTML({ name: 'prazo', label: isOrc ? 'Retorno até' : 'Prazo', type: 'date' }, c.prazo)}
         ${fieldHTML({ name: 'hora', label: 'Hora', type: 'time' }, c.hora)}
@@ -494,6 +497,7 @@ function openCard(id) {
     if (f.hora.value && !f.prazo.value) f.prazo.value = today();
     if (f.hora.value && !c.hora && !f.lembreteMin.value) f.lembreteMin.value = '30';
     if (!f.hora.value) f.lembreteMin.value = '';
+    if (f.paiId) c.paiId = f.paiId.value;
     Object.assign(c, { hora: f.hora.value, lembreteMin: f.lembreteMin.value, clienteId: f.clienteId.value, prazo: f.prazo.value, prioridade: f.prioridade.value, responsavel: f.responsavel.value.trim(), descricao: f.descricao.value, link: f.link.value.trim() });
     if (isOrc) {
       Object.assign(c, { itens: readItens(), desconto: parseMoney(f.desconto.value), validade: f.validade.value, condicoes: f.condicoes.value });
@@ -530,6 +534,15 @@ function openCard(id) {
       c.area = e.target.closest('[data-v]').dataset.v; save();
       $$('[data-act=area]', sheetForm).forEach((b) => b.classList.toggle('on', b.dataset.v === c.area));
     }
+    if (a === 'tipo') {
+      const v = e.target.closest('[data-v]').dataset.v;
+      c.tipo = c.tipo === v ? '' : v;
+      if (c.tipo === 'projeto') c.paiId = '';
+      save();
+      $$('[data-act=tipo]', sheetForm).forEach((b) => b.classList.toggle('on', b.dataset.v === c.tipo));
+      $('#tipoBloco', sheetForm).innerHTML = tipoBlocoHTML(c);
+    }
+    if (a === 'abrir-ligado') { const id = e.target.closest('[data-id]').dataset.id; sheet.close(); setTimeout(() => openCard(id), 50); }
     if (a === 'aprov-copiar') { navigator.clipboard?.writeText(e.target.dataset.link).then(() => { e.target.textContent = '✓ Copiado'; }, () => prompt('Copie o link:', e.target.dataset.link)); }
     if (a === 'abrir-premiere') {
       const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Abrindo no Mac…';
@@ -693,6 +706,7 @@ function kcardHTML(c, q) {
       ${valor ? `<div class="kval">${valor}</div>` : ''}
       ${ck.length ? `<div class="kck"><span style="width:${Math.round((feitos / ck.length) * 100)}%"></span></div>` : ''}
       <div class="km">${[
+        c.tipo && c.tipo !== 'projeto' && c.tipo !== 'tarefa' ? `<span class="kd tipo t-${c.tipo}">${TIPO_NOME[c.tipo]}</span>` : '',
         prazoTxt(c.prazo, done, c.hora),
         areaChip,
         tempos.get(c.id) >= 60 ? `<span class="kd tempo" title="Tempo registrado no Mac">${T3IC.relogio}${duracao(tempos.get(c.id)).replace(/(\d)min/, '$1 min')}</span>` : '',
@@ -716,6 +730,23 @@ const AREA_NOME = { trabalho: 'Trabalho', pessoal: 'Pessoal', rec: 'REC' };
 const areaDe = (c) => c.area || 'trabalho';
 const noFiltro = (c) => ui.area === 'tudo' || areaDe(c) === ui.area;
 const areaInicial = (clienteId) => (ui.area !== 'tudo' ? ui.area : cliente(clienteId)?.area || 'trabalho');
+// tipos de card: o projeto de vídeo é o principal; captação, reunião e tarefa podem ficar ligados a ele
+const TIPOS = [{ value: 'projeto', label: 'Projeto' }, { value: 'captacao', label: 'Captação' }, { value: 'reuniao', label: 'Reunião' }, { value: 'alteracao', label: 'Alteração' }, { value: 'tarefa', label: 'Tarefa' }];
+const TIPO_NOME = Object.fromEntries(TIPOS.map((t) => [t.value, t.label]));
+const ORIGEM_NOME = { whatsapp: 'Veio do WhatsApp', tempo: 'Criado pelo OCM Tempo', manual: 'Criado por você' };
+const origemDe = (c) => c.origem || (/^via WhatsApp/.test(c.descricao || '') ? 'whatsapp' : /^Criado sozinho pelo OCM Tempo/.test(c.descricao || '') ? 'tempo' : 'manual');
+const projetosAbertos = (fora) => db.cards.filter((x) => x.tipo === 'projeto' && x.id !== fora && !concluido(x)).sort((a, b) => rotulo(a).who.localeCompare(rotulo(b).who) || a.titulo.localeCompare(b.titulo));
+function tipoBlocoHTML(c) {
+  if (c.tipo === 'projeto') {
+    const filhos = db.cards.filter((x) => x.paiId === c.id).sort((a, b) => (a.prazo || '9').localeCompare(b.prazo || '9'));
+    if (!filhos.length) return '';
+    return `<div class="field"><span>Ligados a este projeto</span><div class="ligados">${filhos.map((x) => `<button type="button" class="ligado${concluido(x) ? ' feito' : ''}" data-act="abrir-ligado" data-id="${x.id}"><em>${esc(TIPO_NOME[x.tipo] || 'Card')}</em><b>${esc(rotulo(x).titulo)}</b><span>${esc([x.prazo ? fmtDate(x.prazo) : '', x.hora ? fmtHora(x.hora) : ''].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></div>`;
+  }
+  const pai = c.paiId && db.cards.find((x) => x.id === c.paiId);
+  const lista = projetosAbertos(c.id);
+  if (pai && !lista.includes(pai)) lista.unshift(pai);
+  return fieldHTML({ name: 'paiId', label: 'Projeto', type: 'select', options: [{ value: '', label: '— nenhum —' }, ...lista.map((x) => ({ value: x.id, label: [rotulo(x).who, rotulo(x).titulo].filter(Boolean).join(' · ') }))] }, c.paiId || '');
+}
 const segHTML = (attr, itens, atual, extra = '') => `<div class="seg${extra}">${itens.map((i) => `<button type="button" class="${i.value === atual ? 'on' : ''}" ${attr}="${i.value}">${esc(i.label)}</button>`).join('')}</div>`;
 const CONTAS = [{ value: 'empresa', label: 'Empresa' }, { value: 'pessoal', label: 'Pessoal' }, { value: 'tudo', label: 'Tudo' }];
 const contaOk = (l) => ui.conta === 'tudo' || (l.conta || 'empresa') === ui.conta;
